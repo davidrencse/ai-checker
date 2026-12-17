@@ -1,0 +1,12 @@
+{
+  "mode": "fixtures",
+  "passageBoxes": 3,
+  "clipboard": true,
+  "reportDownload": true,
+  "persistentHistory": true,
+  "unlimitedHistory": true,
+  "sourceCheckUI": true,
+  "creditErrorRecovery": true,
+  "responsive": true,
+  "pageErrors": []
+}

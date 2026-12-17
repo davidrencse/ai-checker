@@ -1,0 +1,12 @@
+{
+  "mode": "live",
+  "passageBoxes": 1,
+  "clipboard": true,
+  "reportDownload": true,
+  "persistentHistory": true,
+  "unlimitedHistory": false,
+  "sourceCheckUI": false,
+  "creditErrorRecovery": false,
+  "responsive": false,
+  "pageErrors": []
+}
