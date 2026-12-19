@@ -8,7 +8,7 @@ const base = 'https://text.external-api.pangram.com';
 const tasks = new Map();
 let active = 0;
 app.disable('x-powered-by');
-app.use(express.json({ limit: '300kb' }));
+app.use(express.json({ limit: '50mb' }));
 app.use('/api', (req,res,next) => {
   res.set('Cache-Control','no-store');
   if (req.method === 'POST' && req.headers.origin && req.headers.origin !== `${req.protocol}://${req.headers.host}`) return res.status(403).json({error:'Request origin is not allowed.'});
@@ -19,7 +19,7 @@ async function pangram(path, options = {}, origin = base) {
   const response = await fetch(origin + path, { ...options, headers: { 'x-api-key':process.env.PANGRAM_API_KEY, 'Content-Type':'application/json', ...options.headers }, signal:AbortSignal.timeout(45000) });
   const data = await response.json().catch(()=>({}));
   if (!response.ok) {
-    const messages = {401:'Pangram rejected the API key. Check your server configuration.',402:'Your Pangram account needs more credits.',403:'This model or task is not available to your Pangram account.',429:'Pangram is receiving too many requests. Wait a moment and try again.',422:'Pangram could not analyze this text. Try a longer passage of prose.'};
+    const messages = {401:'Pangram rejected the API key. Check your server configuration.',402:'Your Pangram account needs more credits.',403:'This model or task is not available to your Pangram account.',429:'Pangram is receiving too many requests. Wait a moment and try again.',422:'Pangram could not analyze this text (it may be too short or too long for the API).'};
     throw Object.assign(new Error(messages[response.status] || 'Pangram could not complete this request. Please try again.'),{status:response.status});
   }
   return data;
@@ -44,8 +44,7 @@ app.get('/api/credits', async(req,res)=>{
 });
 app.post('/api/analyze', async(req,res)=>{
   const text=req.body?.text;
-  if(typeof text!=='string' || text.trim().split(/\s+/).length<50) return res.status(400).json({error:'Please enter at least 50 words for a useful analysis.'});
-  if(text.length>100000) return res.status(400).json({error:'Please keep each analysis under 100,000 characters.'});
+  if(typeof text!=='string' || !text.trim()) return res.status(400).json({error:'Enter some text to analyze.'});
   if(active>=3) return res.status(429).json({error:'Three analyses are already running. Please try again shortly.'});
   active++;
   try {
@@ -62,7 +61,7 @@ app.post('/api/analyze', async(req,res)=>{
 });
 app.post('/api/sources', async(req,res)=>{
   const text=req.body?.text;
-  if(typeof text !== 'string' || text.trim().split(/\s+/).length < 50 || text.length > 100000) return res.status(400).json({error:'Enter 50 words or more, up to 100,000 characters.'});
+  if(typeof text !== 'string' || !text.trim()) return res.status(400).json({error:'Enter some text to check.'});
   if(active >= 3) return res.status(429).json({error:'Too many requests are running. Try again shortly.'});
   active++;
   try {

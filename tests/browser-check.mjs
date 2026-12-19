@@ -1,6 +1,6 @@
 import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 
 const live = process.argv.includes('--live');
 const browser = await chromium.launch({ headless: true, channel: 'chrome' });
@@ -9,6 +9,7 @@ const page = await context.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 let submissions = 0, sourceRequests = 0, balanceFailure = false;
+let scenario='normal';
 
 if (!live) await page.route('**/api/**', async route => {
   const path = new URL(route.request().url()).pathname;
@@ -21,6 +22,8 @@ if (!live) await page.route('**/api/**', async route => {
     const paragraphs = text.split('\n\n');
     globalThis.fixture = { stage: 'STAGE_SUCCESS', text, version: '4.1', headline: 'Mixed writing', prediction: 'The example contains human-written and AI-assisted passages.', prediction_short: 'Mixed', fraction_ai: .4, fraction_ai_assisted: .3, fraction_human: .3, windows: paragraphs.map((text, i) => ({ text, label: ['Human Written', 'AI-Generated', 'AI-Assisted'][i] || 'Human Written', confidence: 'High', ai_assistance_score: [.02, .96, .55][i] ?? .02, is_humanized: i === 2, class_probabilities: i === 1 ? [.01, .04, .95] : [.8, .15, .05] })) };
     assert.equal(model, 'pangram-4');
+    if(scenario==='missing'){delete globalThis.fixture.fraction_ai;globalThis.fixture.windows.forEach(w=>delete w.ai_assistance_score);}
+    if(scenario==='unmapped')globalThis.fixture.windows=[{text:'This passage was never in the input.',label:'AI-Generated',ai_assistance_score:.9}];
     return json({ token: 'fixture' });
   }
   if (path === '/api/analysis/fixture') return json(globalThis.fixture);
@@ -42,6 +45,66 @@ try {
   await page.getByRole('button', { name: 'Try an example' }).click();
   await page.getByRole('button', { name: 'Analyze text', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Copy feedback', exact: true })).toBeVisible({ timeout: 210000 });
+  if (!live) {
+    await expect(page.getByRole('button',{name:/Show passage map/})).toHaveAttribute('aria-expanded','false');
+    await page.setViewportSize({width:375,height:844});
+    const startReview = page.getByRole('button',{name:/Review flagged passages/});
+    await expect(startReview).toBeInViewport({ratio:1});
+    await startReview.click();
+    const reading = page.getByRole('complementary',{name:'Selected passage'});
+    await expect(reading.getByRole('heading',{name:'Passage 2',exact:true})).toBeInViewport();
+    await reading.getByRole('button',{name:'Mark reviewed & continue'}).click();
+    await expect(reading.getByRole('heading',{name:'Passage 3',exact:true})).toBeInViewport();
+    await reading.getByRole('button',{name:'Back to passages'}).click();
+    await expect(page.getByRole('region',{name:'Passages',exact:true})).toBeFocused();
+    await page.getByLabel('Filter review status').selectOption('all');
+    await page.setViewportSize({width:1440,height:1050});
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await page.screenshot({path:'artifacts/analysis-readable.png',fullPage:true});
+    await page.getByRole('button',{name:/Show passage map/}).click();
+    await expect(page.getByRole('heading',{name:'The shape of your draft'})).toBeVisible();
+    await expect(page.locator('.passage-table tbody tr')).toHaveCount(3);
+    await page.getByLabel('Sort passages').selectOption('position');
+    await page.getByRole('columnheader',{name:'Score',exact:true}).getByRole('button').click();
+    await expect(page.locator('.passage-table tbody tr').first()).toContainText('P2');
+    await page.getByRole('button',{name:'Inspect passage 2',exact:true}).click();
+    await expect(page.locator('.suggestion-list q').first()).toContainText('rapidly evolving landscape');
+    await page.getByLabel('Passage review status').selectOption('revising');
+    await page.getByLabel('Passage notes',{exact:true}).fill('Ask the bakery owner for a concrete example.');
+    await expect(page.getByText('Review saved in this browser.',{exact:true})).toBeVisible();
+    await page.getByLabel('Search passages or notes').fill('bakery owner');
+    await expect(page.locator('.passage-table tbody tr')).toHaveCount(1);
+    await page.getByLabel('Search passages or notes').fill('');
+    await page.getByLabel('Filter classification').selectOption('human');
+    await expect(page.locator('.passage-table tbody tr')).toHaveCount(1);
+    await expect(page.locator('.filtered-selection')).toContainText('outside your current filters');
+    await page.getByLabel('Filter classification').selectOption('all');
+    const csv=page.waitForEvent('download');await page.getByRole('button',{name:'Export CSV'}).click();
+    const csvFile=await csv;assert.equal(csvFile.suggestedFilename(),'trace-passages.csv');
+    const csvText=readFileSync(await csvFile.path(),'utf8');assert.match(csvText,/Ask the bakery owner/);assert.match(csvText,/"0.96"/);
+    await page.screenshot({path:'artifacts/analysis-2d.png',fullPage:true});
+    await page.getByRole('button',{name:'3D',exact:true}).click();
+    const before=await page.locator('.chart-floor').getAttribute('points');
+    await page.getByLabel('3D rotation').fill('0.5');
+    assert.notEqual(await page.locator('.chart-floor').getAttribute('points'),before);
+    await page.getByRole('button',{name:'Reset 3D view'}).click();
+    await page.screenshot({path:'artifacts/analysis-3d.png',fullPage:true});
+    await page.getByRole('button',{name:/Passage 1: Human Written, score/}).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('complementary',{name:'Selected passage'}).getByRole('heading',{name:'Passage 1',exact:true})).toBeVisible();
+    for(const viewport of [{width:375,height:844},{width:844,height:390}]){
+      await page.setViewportSize(viewport);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Results should fit '+viewport.width);
+      if(viewport.width===375){
+        const score=await page.locator('.passage-table tbody tr').first().locator('[data-label="AI score"]').boundingBox();
+        assert.ok(score.x>=0&&score.x+score.width<=375,'Mobile score fits without sideways scrolling');
+        await page.screenshot({path:'artifacts/analysis-mobile.png',fullPage:true});
+      }
+    }
+    await page.setViewportSize({width:1440,height:1050});
+    assert.equal(submissions,1,'Review interactions must not submit paid scans');
+  }
+  await page.getByRole('button',{name:'Document & feedback',exact:true}).click();
   const passages = page.locator('.passage');
   const passageCount = await passages.count();
   assert.ok(passageCount > 0, 'Expected passage boxes');
@@ -63,7 +126,8 @@ try {
   assert.equal(clipboard.replace(/\r\n/g, '\n'), await page.getByLabel('Copyable feedback').inputValue());
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download report' }).click();
-  assert.equal((await download).suggestedFilename(), 'trace-report.json');
+  const reportFile=await download;assert.equal(reportFile.suggestedFilename(), 'trace-report.json');
+  if(!live){const report=JSON.parse(readFileSync(await reportFile.path(),'utf8'));assert.equal(report.traceReview['1'].status,'revising');}
   if (!live) {
     await page.getByRole('button', { name: 'Check sources (uses credits)', exact: true }).click();
     await expect(page.getByRole('link', { name: 'https://example.com/reference' })).toBeVisible();
@@ -74,6 +138,12 @@ try {
   await page.getByRole('button', { name: 'Saved history', exact: true }).click();
   await expect(page.locator('.history-row')).toHaveCount(1);
   await page.locator('.history-row').first().click();
+  if(!live){
+    await page.getByRole('button',{name:'Inspect passage 2',exact:true}).click();
+    await expect(page.getByLabel('Passage notes',{exact:true})).toHaveValue('Ask the bakery owner for a concrete example.');
+    await expect(page.getByLabel('Passage review status')).toHaveValue('revising');
+  }
+  await page.getByRole('button',{name:'Document & feedback',exact:true}).click();
   await expect(passages).toHaveCount(passageCount);
   if (!live) {
     await page.evaluate(async () => {
@@ -86,6 +156,10 @@ try {
     await page.reload();
     await page.getByRole('button', { name: 'Saved history', exact: true }).click();
     await expect(page.locator('.history-row')).toHaveCount(26);
+    await page.getByLabel('Search saved documents').fill('Saved draft 25');
+    await expect(page.locator('.history-row')).toHaveCount(1);
+    await page.getByLabel('Search saved documents').fill('');
+    await page.getByLabel('Sort history').selectOption('title');
     await page.getByRole('button', { name: 'Delete saved analysis Saved draft 1', exact: true }).click();
     await expect(page.locator('.history-row')).toHaveCount(25);
     await page.getByRole('button', { name: 'Delete all history', exact: true }).click();
@@ -96,7 +170,7 @@ try {
     await page.getByRole('button', { name: 'Document', exact: true }).click();
     await page.locator('input[type=file]').setInputFiles({ name: 'draft.md', mimeType: 'text/markdown', buffer: Buffer.from('A short imported draft.') });
     await expect(page.getByLabel('Text to analyze')).toHaveValue('A short imported draft.');
-    await expect(page.getByRole('button', { name: 'Analyze text', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Analyze text', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: 'New document', exact: true }).click();
     for (const viewport of [{ width: 375, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport);
@@ -112,9 +186,39 @@ try {
     await page.getByRole('button', { name: 'Refresh balance' }).click();
     await expect(page.getByText(/The local server needs a restart/)).toBeVisible();
     assert.equal(await page.getByText(/JSON.parse/).count(), 0);
+    await page.getByRole('button',{name:/API balance/}).click();
+    for(const nextScenario of ['missing','unmapped','large']){
+      scenario=nextScenario;
+      await page.getByRole('button',{name:'New document',exact:true}).click();
+      const draft=scenario==='large'?Array.from({length:45},(_,i)=>`Passage number ${i+1} has a concrete observation about the neighborhood.`).join('\n\n'):'First passage with a clear observation.\n\nSecond passage with useful evidence.';
+      await page.getByLabel('Text to analyze').fill(draft);
+      await page.getByRole('button',{name:'Analyze text',exact:true}).click();
+      await page.getByRole('button',{name:/Show passage map/}).click();
+      await expect(page.getByRole('heading',{name:'The shape of your draft'})).toBeVisible();
+      if(scenario==='missing'){
+        await expect(page.getByRole('heading',{name:'No scored passages to plot'})).toBeVisible();
+        await expect(page.locator('.composition-values')).toContainText('Not returned');
+        await expect(page.locator('.analysis-composition .composition-bar')).toHaveCount(0);
+        await page.getByLabel('Filter review status').selectOption('flagged');
+        await expect(page.getByText('No passages match these filters.',{exact:true})).toBeVisible();
+        await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+        await expect(page.locator('.passage-table tbody tr')).toHaveCount(2);
+      }else if(scenario==='unmapped'){
+        await expect(page.locator('.mapping-notice')).toContainText('could not be safely mapped');
+        await expect(page.getByText('No verifiable passages were returned.',{exact:true})).toBeVisible();
+      }else{
+        await expect(page.locator('.passage-table tbody tr')).toHaveCount(20);
+        await page.getByRole('button',{name:'Next',exact:true}).click();
+        await expect(page.locator('.passage-table tbody tr').first()).toContainText('P21');
+        await page.getByRole('button',{name:'Next',exact:true}).click();
+        await expect(page.locator('.passage-table tbody tr')).toHaveCount(5);
+        await page.getByLabel('Search passages or notes').fill('number 2 has');
+        await expect(page.locator('.passage-table tbody tr')).toHaveCount(1);
+      }
+    }
   }
   assert.deepEqual(errors, []);
-  const result = { mode: live ? 'live' : 'fixtures', passageBoxes: passageCount, clipboard: true, reportDownload: true, persistentHistory: true, unlimitedHistory: !live, sourceCheckUI: !live, creditErrorRecovery: !live, responsive: !live, pageErrors: errors };
+  const result = { mode: live ? 'live' : 'fixtures', passageBoxes: passageCount, clipboard: true, reportDownload: true, persistentHistory: true, unlimitedHistory: !live, sourceCheckUI: !live, creditErrorRecovery: !live, responsive: !live, charts2D3D:!live, sortingFiltering:!live, savedReviewNotes:!live, csvExport:!live, missingData:!live, pagination:!live, pageErrors: errors };
   writeFileSync(live ? 'artifacts/live-verification.json' : 'artifacts/verification.json', JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
 } finally { await browser.close(); }

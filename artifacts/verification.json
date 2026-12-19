@@ -8,5 +8,11 @@
   "sourceCheckUI": true,
   "creditErrorRecovery": true,
   "responsive": true,
+  "charts2D3D": true,
+  "sortingFiltering": true,
+  "savedReviewNotes": true,
+  "csvExport": true,
+  "missingData": true,
+  "pagination": true,
   "pageErrors": []
 }
