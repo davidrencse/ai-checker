@@ -1,0 +1,36 @@
+/* The desktop app is a pane of glass over whatever is behind it. --solid is how much of the pane is filled in;
+   people set it in Settings. Surfaces inside it are thin tints, so the whole window reads as one sheet. */
+html.glass { background:rgb(14 15 19 / var(--solid,.75)); --muted:#cdcdcd; --line:rgb(255 255 255 / .17); --paper:rgb(255 255 255 / .03); --wash:rgb(255 255 255 / .1); }
+html.glass .analysis-workspace { --secondary:#d2d2d2; }
+html.glass .app-header { background:rgb(255 255 255 / .03); }
+/* Blue tints are deep rather than light: they must stand out without eating into the contrast of the text on them. */
+html.glass :is(.setup,.depth-choice label.chosen,.passage.ai,.popup-depth input:checked+span,.key-form) { background:rgb(58 78 158 / .34); }
+html.glass .passage-row[aria-pressed=true] { background:rgb(58 78 158 / .46); }
+html.glass .passage.assisted { background:rgb(58 78 158 / .18); }
+html.glass :is(.passage,.passage.human,.passage.mixed,.passage.unknown):not(.ai,.assisted) { background:rgb(255 255 255 / .035); }
+html.glass :is(.feedback-block,.suggestion-list q,.map-caption,.loading-progress,.error,.credit-details,.popup-notice) { background:rgb(255 255 255 / .07); }
+html.glass .popup-depth { background:rgb(0 0 0 / .2); }
+html.glass .button:hover:not(.primary,:disabled) { background:rgb(255 255 255 / .13); }
+html.glass button:disabled { background:rgb(255 255 255 / .06); border-color:rgb(255 255 255 / .1); color:#a6a6a6; }
+/* Text scrolls underneath this bar, so it is a thicker piece of the same glass. */
+html.glass .review-completion { background:rgb(44 46 54 / .72); backdrop-filter:blur(16px); border:1px solid var(--line); border-radius:12px; padding:8px; margin-bottom:12px; bottom:12px; }
+html.glass .review-completion .button { border-color:transparent; background:none; }
+html.glass .analysis-chart { --paper:#17181d; }
+/* The system draws these lists outside the page, where a tint would have nothing behind it. */
+html.glass option { background:#1c1d22; color:#e8e8e8; }
+html.glass ::-webkit-scrollbar-thumb { background:rgb(255 255 255 / .28); border-color:transparent; background-clip:padding-box; }
+.shrink-button { display:grid; place-items:center; width:40px; border-radius:5px; color:var(--muted); }
+.shrink-button:hover { color:var(--ink); background:var(--wash); }
+.glass-setting span { display:block; margin-top:4px; }
+.glass-setting input { display:block; width:100%; max-width:360px; margin-top:16px; accent-color:var(--accent); }
+/* Tones that were picked against solid black. */
+html.glass .draft-trace .outline { --tone:rgb(255 255 255 / .13); }
+html.glass .popup kbd { background:rgb(0 0 0 / .22); }
+html.glass .results-tabs button[aria-pressed=true] { background:rgb(255 255 255 / .15); }
+html.glass :is(.popup-depth span,.results-tabs button,.passage-meta,.depth-choice span,.app-settings label span,.row-text) { color:#d0d0d0; }
+html.glass :is(.popup-depth input:checked+span,.results-tabs button[aria-pressed=true]) { color:var(--ink); }
+html.glass ::placeholder { color:#c2c2c2!important; }
+html.glass :is(.setup,.guide,.app-settings,.key-form) a { color:#b3c6ff; }
+html.glass .popup-steps { color:var(--muted); }
+/* The page's own scrollbar sits outside its background, and would be a strip of bare desktop. */
+html.glass::-webkit-scrollbar-track { background:rgb(14 15 19 / var(--solid,.75)); }

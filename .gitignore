@@ -6,3 +6,4 @@ dist/
 test-results/
 *.log
 .tmp*
+release/

@@ -8,7 +8,7 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 1050
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
-let submissions = 0, sourceRequests = 0, balanceFailure = false;
+let rereads = 0, noteRequests = 0, crossCheckFails = false, submissions = 0, sourceRequests = 0, balanceFailure = false;
 let scenario='normal';
 
 if (!live) await page.route('**/api/**', async route => {
@@ -27,6 +27,9 @@ if (!live) await page.route('**/api/**', async route => {
     return json({ token: 'fixture' });
   }
   if (path === '/api/analysis/fixture') return json(globalThis.fixture);
+  if (path === '/api/crosscheck') { rereads++; globalThis.rereadItems = route.request().postDataJSON().items; return crossCheckFails ? route.fulfill({ status: 402, json: { error: 'Your Pangram account needs more credits.' } }) : json({ token: 'reread' }); }
+  if (path === '/api/crosscheck/reread') { await new Promise(r => setTimeout(r, 300)); return json({ done: true, items: globalThis.rereadItems.map(({ id, text }) => ({ id, result: { windows: [{ text, label: id.startsWith('1:') ? 'AI-Generated' : 'Human Written', ai_assistance_score: id.startsWith('1:') ? .92 : .08 }] } })) }); }
+  if (path === '/api/notes') { noteRequests++; const { passages } = route.request().postDataJSON(); return json({ summary: 'The bakery scenes are specific; the middle paragraph is not.', model: 'claude-opus-5-6', dropped: 1, passages: Object.fromEntries(passages.map(p => [p.index, p.index === 1 ? [{ id: 'claude-0', priority: 'High', title: 'Connect this to the bakery', body: 'This paragraph leaves the bakery behind. Name what the shop does for the street.', evidence: 'essential hubs of economic activity' }] : []])) }); }
   if (path === '/api/sources') { sourceRequests++; return json({ plagiarism_detected: true, percent_plagiarized: 12.5, plagiarized_content: [{ source_url: 'https://example.com/reference', matched_text: 'Example source match for browser verification.', similarity_score: .85 }] }); }
   throw new Error('Unexpected API route: ' + path);
 });
@@ -43,11 +46,27 @@ try {
     await page.screenshot({ path: 'artifacts/desktop.png', fullPage: true });
   }
   await page.getByRole('button', { name: 'Try an example' }).click();
+  await expect(page.getByRole('radio', { name: /Thorough/ })).toBeChecked();
+  if (live) await page.getByRole('radio', { name: /Quick/ }).check();
   await page.getByRole('button', { name: 'Analyze text', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Copy feedback', exact: true })).toBeVisible({ timeout: 210000 });
+  await expect(page.getByRole('button', { name: 'Copy edit prompt', exact: true })).toBeVisible({ timeout: 210000 });
   if (!live) {
+    // P2 holds up and P3 changes once read alone, so P3 drops below the review threshold.
+    const deeper = page.getByRole('region', { name: 'Deeper review' });
+    await expect(deeper).toContainText('1 of 2 re-read passages gave mixed readings');
+    assert.deepEqual(globalThis.rereadItems.map(i => i.id).sort(), ['1:alone', '2:alone']);
+    await expect(page.getByRole('button', { name: /Review flagged passages \(1\)/ })).toBeVisible();
+    await deeper.getByRole('button', { name: 'Show inconclusive' }).click();
+    await expect(page.locator('.passage-row')).toHaveCount(1);
+    await expect(page.locator('.readings')).toContainText('Mixed readings');
+    await expect(page.locator('.readings')).toContainText('0.32');
+    await page.screenshot({ path: 'artifacts/double-check.png', fullPage: true });
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await page.getByRole('button', { name: 'Find and filter' }).click();
+    await page.getByLabel('Analysis review threshold').selectOption('0.2');
     await expect(page.getByRole('button',{name:/Show passage map/})).toHaveAttribute('aria-expanded','false');
     await page.setViewportSize({width:375,height:844});
+    await page.evaluate(()=>window.scrollTo(0,0));
     const startReview = page.getByRole('button',{name:/Review flagged passages/});
     await expect(startReview).toBeInViewport({ratio:1});
     await startReview.click();
@@ -63,25 +82,28 @@ try {
     await page.screenshot({path:'artifacts/analysis-readable.png',fullPage:true});
     await page.getByRole('button',{name:/Show passage map/}).click();
     await expect(page.getByRole('heading',{name:'The shape of your draft'})).toBeVisible();
-    await expect(page.locator('.passage-table tbody tr')).toHaveCount(3);
+    await expect(page.locator('.passage-row')).toHaveCount(3);
     await page.getByLabel('Sort passages').selectOption('position');
-    await page.getByRole('columnheader',{name:'Score',exact:true}).getByRole('button').click();
-    await expect(page.locator('.passage-table tbody tr').first()).toContainText('P2');
-    await page.getByRole('button',{name:'Inspect passage 2',exact:true}).click();
+    await page.getByLabel('Sort passages').selectOption('score');
+    await expect(page.locator('.passage-row').first()).toContainText('AI-Generated');
+    await page.getByRole('button',{name:/^Read passage 2:/}).click();
     await expect(page.locator('.suggestion-list q').first()).toContainText('rapidly evolving landscape');
+    await page.getByRole('button',{name:'Get edit notes'}).click();
+    await expect(page.locator('.suggestion-list q').first()).toHaveText('essential hubs of economic activity');
+    await expect(page.getByRole('region',{name:'Deeper review'})).toContainText('1 note removed for misquoting the draft');
     await page.getByLabel('Passage review status').selectOption('revising');
     await page.getByLabel('Passage notes',{exact:true}).fill('Ask the bakery owner for a concrete example.');
     await expect(page.getByText('Review saved in this browser.',{exact:true})).toBeVisible();
     await page.getByLabel('Search passages or notes').fill('bakery owner');
-    await expect(page.locator('.passage-table tbody tr')).toHaveCount(1);
+    await expect(page.locator('.passage-row')).toHaveCount(1);
     await page.getByLabel('Search passages or notes').fill('');
     await page.getByLabel('Filter classification').selectOption('human');
-    await expect(page.locator('.passage-table tbody tr')).toHaveCount(1);
+    await expect(page.locator('.passage-row')).toHaveCount(1);
     await expect(page.locator('.filtered-selection')).toContainText('outside your current filters');
     await page.getByLabel('Filter classification').selectOption('all');
     const csv=page.waitForEvent('download');await page.getByRole('button',{name:'Export CSV'}).click();
     const csvFile=await csv;assert.equal(csvFile.suggestedFilename(),'trace-passages.csv');
-    const csvText=readFileSync(await csvFile.path(),'utf8');assert.match(csvText,/Ask the bakery owner/);assert.match(csvText,/"0.96"/);
+    const csvText=readFileSync(await csvFile.path(),'utf8');assert.match(csvText,/Ask the bakery owner/);assert.match(csvText,/"0.94","0.96","Readings agree"/);
     await page.screenshot({path:'artifacts/analysis-2d.png',fullPage:true});
     await page.getByRole('button',{name:'3D',exact:true}).click();
     const before=await page.locator('.chart-floor').getAttribute('points');
@@ -96,13 +118,13 @@ try {
       await page.setViewportSize(viewport);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Results should fit '+viewport.width);
       if(viewport.width===375){
-        const score=await page.locator('.passage-table tbody tr').first().locator('[data-label="AI score"]').boundingBox();
+        const score=await page.locator('.passage-row').first().locator('.row-score').boundingBox();
         assert.ok(score.x>=0&&score.x+score.width<=375,'Mobile score fits without sideways scrolling');
         await page.screenshot({path:'artifacts/analysis-mobile.png',fullPage:true});
       }
     }
     await page.setViewportSize({width:1440,height:1050});
-    assert.equal(submissions,1,'Review interactions must not submit paid scans');
+    assert.deepEqual([submissions,rereads,noteRequests],[1,1,1],'Review interactions must not submit paid work');
   }
   await page.getByRole('button',{name:'Document & feedback',exact:true}).click();
   const passages = page.locator('.passage');
@@ -116,18 +138,18 @@ try {
   await sensitivity.selectOption('0.8');
   if (!live) {
     await expect(page.locator('.passage.review')).toHaveCount(1);
-    await expect(page.getByLabel('Copyable feedback')).toContainText('AI-assistance score: 0.96');
+    await expect(page.getByLabel('Copyable feedback')).toContainText('AI-assistance score: 0.94 (median of 2 readings)');
     assert.equal(submissions, 1, 'Changing review options must not send another paid scan');
     await sensitivity.selectOption('0.2');
     await expect(page.locator('.passage.review')).toHaveCount(2);
   }
-  await page.getByRole('button', { name: 'Copy feedback', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy edit prompt', exact: true }).click();
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
   assert.equal(clipboard.replace(/\r\n/g, '\n'), await page.getByLabel('Copyable feedback').inputValue());
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download report' }).click();
   const reportFile=await download;assert.equal(reportFile.suggestedFilename(), 'trace-report.json');
-  if(!live){const report=JSON.parse(readFileSync(await reportFile.path(),'utf8'));assert.equal(report.traceReview['1'].status,'revising');}
+  if(!live){const report=JSON.parse(readFileSync(await reportFile.path(),'utf8'));assert.equal(report.traceReview['1'].status,'revising');assert.equal(report.windows[1].ai_assistance_score,.96,'Reports keep the score Pangram returned');assert.ok(report.traceCrossCheck.readings['2'].alone&&report.traceNotes.summary);}
   if (!live) {
     await page.getByRole('button', { name: 'Check sources (uses credits)', exact: true }).click();
     await expect(page.getByRole('link', { name: 'https://example.com/reference' })).toBeVisible();
@@ -139,9 +161,10 @@ try {
   await expect(page.locator('.history-row')).toHaveCount(1);
   await page.locator('.history-row').first().click();
   if(!live){
-    await page.getByRole('button',{name:'Inspect passage 2',exact:true}).click();
+    await page.getByRole('button',{name:/^Read passage 2:/}).click();
     await expect(page.getByLabel('Passage notes',{exact:true})).toHaveValue('Ask the bakery owner for a concrete example.');
     await expect(page.getByLabel('Passage review status')).toHaveValue('revising');
+    await expect(page.locator('.readings')).toContainText('Readings agree');
   }
   await page.getByRole('button',{name:'Document & feedback',exact:true}).click();
   await expect(passages).toHaveCount(passageCount);
@@ -163,6 +186,8 @@ try {
     await page.getByRole('button', { name: 'Delete saved analysis Saved draft 1', exact: true }).click();
     await expect(page.locator('.history-row')).toHaveCount(25);
     await page.getByRole('button', { name: 'Delete all history', exact: true }).click();
+    await expect(page.locator('.history-row')).toHaveCount(25);
+    await page.getByRole('button', { name: 'Delete all 25', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'No analyses yet' })).toBeVisible();
     await page.reload();
     await page.getByRole('button', { name: 'Saved history', exact: true }).click();
@@ -187,13 +212,30 @@ try {
     await expect(page.getByText(/The local server needs a restart/)).toBeVisible();
     assert.equal(await page.getByText(/JSON.parse/).count(), 0);
     await page.getByRole('button',{name:/API balance/}).click();
+    // A failed double-check leaves the first reading usable and can be retried without a new scan.
+    crossCheckFails=true;
+    await expect(page.getByRole('button',{name:'New document',exact:true})).toHaveCount(0);
+    await page.getByRole('button',{name:'Try an example'}).click();
+    await page.getByRole('button',{name:'Analyze text',exact:true}).click();
+    await expect(page.locator('.step-error')).toContainText('needs more credits');
+    await expect(page.locator('.passage-row')).toHaveCount(3);
+    crossCheckFails=false;const scans=submissions;
+    await page.getByRole('button',{name:'Double-check (uses credits)'}).click();
+    await expect(page.getByRole('region',{name:'Deeper review'})).toContainText('gave mixed readings');
+    assert.equal(submissions,scans);
+    // A quick check does not re-read anything, and the choice is remembered.
+    await page.getByRole('button',{name:'New document',exact:true}).click();
+    await page.getByRole('radio',{name:/Quick/}).check();
+    await page.reload();
+    await expect(page.getByRole('radio',{name:/Quick/})).toBeChecked();
     for(const nextScenario of ['missing','unmapped','large']){
       scenario=nextScenario;
-      await page.getByRole('button',{name:'New document',exact:true}).click();
+      if(scenario!=='missing')await page.getByRole('button',{name:'New document',exact:true}).click();
       const draft=scenario==='large'?Array.from({length:45},(_,i)=>`Passage number ${i+1} has a concrete observation about the neighborhood.`).join('\n\n'):'First passage with a clear observation.\n\nSecond passage with useful evidence.';
       await page.getByLabel('Text to analyze').fill(draft);
       await page.getByRole('button',{name:'Analyze text',exact:true}).click();
       await page.getByRole('button',{name:/Show passage map/}).click();
+      await page.getByRole('button',{name:'Find and filter'}).click();
       await expect(page.getByRole('heading',{name:'The shape of your draft'})).toBeVisible();
       if(scenario==='missing'){
         await expect(page.getByRole('heading',{name:'No scored passages to plot'})).toBeVisible();
@@ -202,23 +244,24 @@ try {
         await page.getByLabel('Filter review status').selectOption('flagged');
         await expect(page.getByText('No passages match these filters.',{exact:true})).toBeVisible();
         await page.getByRole('button',{name:'Clear filters',exact:true}).click();
-        await expect(page.locator('.passage-table tbody tr')).toHaveCount(2);
+        await expect(page.locator('.passage-row')).toHaveCount(2);
       }else if(scenario==='unmapped'){
         await expect(page.locator('.mapping-notice')).toContainText('could not be safely mapped');
         await expect(page.getByText('No verifiable passages were returned.',{exact:true})).toBeVisible();
       }else{
-        await expect(page.locator('.passage-table tbody tr')).toHaveCount(20);
+        await expect(page.locator('.passage-row')).toHaveCount(20);
         await page.getByRole('button',{name:'Next',exact:true}).click();
-        await expect(page.locator('.passage-table tbody tr').first()).toContainText('P21');
+        await expect(page.locator('.passage-row').first()).toContainText('Passage number 21');
         await page.getByRole('button',{name:'Next',exact:true}).click();
-        await expect(page.locator('.passage-table tbody tr')).toHaveCount(5);
+        await expect(page.locator('.passage-row')).toHaveCount(5);
         await page.getByLabel('Search passages or notes').fill('number 2 has');
-        await expect(page.locator('.passage-table tbody tr')).toHaveCount(1);
+        await expect(page.locator('.passage-row')).toHaveCount(1);
       }
     }
   }
+  if(!live)assert.equal(rereads,3,'Quick checks must not re-read passages');
   assert.deepEqual(errors, []);
-  const result = { mode: live ? 'live' : 'fixtures', passageBoxes: passageCount, clipboard: true, reportDownload: true, persistentHistory: true, unlimitedHistory: !live, sourceCheckUI: !live, creditErrorRecovery: !live, responsive: !live, charts2D3D:!live, sortingFiltering:!live, savedReviewNotes:!live, csvExport:!live, missingData:!live, pagination:!live, pageErrors: errors };
+  const result = { mode: live ? 'live' : 'fixtures', passageBoxes: passageCount, clipboard: true, reportDownload: true, persistentHistory: true, unlimitedHistory: !live, sourceCheckUI: !live, doubleCheck: !live, editNotes: !live, quickCheck: !live, creditErrorRecovery: !live, responsive: !live, charts2D3D:!live, sortingFiltering:!live, savedReviewNotes:!live, csvExport:!live, missingData:!live, pagination:!live, pageErrors: errors };
   writeFileSync(live ? 'artifacts/live-verification.json' : 'artifacts/verification.json', JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
 } finally { await browser.close(); }

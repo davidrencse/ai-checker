@@ -11,7 +11,7 @@ Reviewed against the current [documentation index](https://docs.pangram.com/llms
 | [Monthly usage](https://docs.pangram.com/api-reference/usage) | API-key billable requests and cost per UTC month | Current-month spend and requests; partial failure preserves balance |
 | [Plagiarism](https://docs.pangram.com/api-reference/plagiarism-detection) | Online matches, text, source URLs and similarity scores | Separate paid source check with linked matches |
 | [File upload](https://docs.pangram.com/api-reference/file-external) | Multipart documents, default model only; current docs emphasize dashboard results | Not integrated; local import handles .txt/.md |
-| [Bulk](https://docs.pangram.com/api-reference/bulk-api) | Queued batches, item IDs, one model per job, result paging, 48-hour retention | Not integrated |
+| [Bulk](https://docs.pangram.com/api-reference/bulk-api) | Queued batches, item IDs, one model per job, result paging, 48-hour retention, 1,000 billable units per job | Re-reads passages for the double-check, capped at 900 estimated units |
 | [Image](https://docs.pangram.com/api-reference/image-detection), [video](https://docs.pangram.com/api-reference/video-detection) | Separate media endpoints, models and billing | Not integrated in this writing workspace |
 | [Limits](https://docs.pangram.com/api-reference/limits) | Account inference QPS limit | Rate-limit errors surfaced to the user |
 

@@ -1,6 +1,6 @@
 # Analysis workspace
 
-After a successful analysis, Trace opens an overview with document composition, mapping coverage, interactive passage maps, an organizer, and a selected-passage inspector. The original document and feedback remain available through the result-view buttons. This is an extension of the existing dark, monochrome workspace in DESIGN.md.
+After a successful analysis, Trace opens an overview with document composition, mapping coverage, interactive passage maps, an organizer, and a selected-passage inspector. The original document and feedback remain available through the result-view buttons. This is an extension of the dark workspace with one blue accent described in DESIGN.md.
 
 ## Reading the charts
 
@@ -20,6 +20,12 @@ Fractions are validated before display and presented with up to one decimal perc
 
 Suggestions are deterministic English editorial checks for vague source attribution, abstract phrasing, unspecified quantities, long sentences, and redundant conclusion transitions. Each triggered check includes its exact evidence and an editorial priority. The fallback explicitly says no specific edit was flagged. These are suggestions to review in context, not proof of a writing defect or an explanation of the detector. Copied feedback includes the evidence excerpts.
 
+## Double-check and edit notes
+
+`crossCheckPlan` picks passages and builds the separate readings; `/api/crosscheck` runs them as one Pangram bulk job; `compareReadings` combines them. The most ambiguous scores go first when a draft exceeds the job limit. Re-read windows are averaged by length. A missing half discards the halves reading, and missing scores are never treated as zero. Halves are never mixed with neighboring text, so one passage cannot affect another's result.
+
+Results are stored as `traceCrossCheck` and `traceNotes` beside the untouched Pangram response, and are saved by analysis ID even if another document has been opened. A failed double-check leaves the first reading in place and can be retried without a new full scan. In the 2D map, a vertical line shows the range across readings.
+
 ## Organization and persistence
 
 The table sorts by document position, classification, numeric score, word count, or review status. Search includes passage text, labels, and personal notes. Twenty rows are shown per page; CSV includes all matching rows in the selected sort order. CSV cells are quoted and formula-leading values are escaped.
@@ -30,6 +36,6 @@ History can be searched by title and sorted by date, title, or word count. Revie
 
 ## Surface design and validation
 
-Operate mode. DM Sans, canvas #101010, paper #171717, text #e8e8e8, secondary #a3a3a3, and lines #343434 inherit the incumbent design. The result overview leads into a large map and a narrower passage inspector, followed by a sortable table. On phones the inspector follows the explorer and selecting a passage scrolls it into view. The table scrolls within its own region. Chart labels increase proportionally on narrow viewports.
+Operate mode. DM Sans, canvas #101010, paper #171717, text #e8e8e8, secondary #a3a3a3, lines #343434, and the blue accent #86a4ff come from the rest of the app. The result overview leads into a large map and a narrower passage inspector, followed by a sortable table. On phones the inspector follows the explorer and selecting a passage scrolls it into view. The table scrolls within its own region. Chart labels increase proportionally on narrow viewports.
 
-Validated with 15 unit tests, a production build, and fixture-driven Chrome checks covering 2D/3D controls, keyboard selection, exports, persisted annotations, missing data, mapping failures, pagination, and 375px/844px layouts. Desktop and mobile captures are in `artifacts/analysis-2d.png`, `artifacts/analysis-3d.png`, and `artifacts/analysis-mobile.png`. No paid inference request was used for this verification. The Impeccable launcher and its automated reviewers were unavailable; visual inspection used the rendered screenshots directly.
+`npm test` covers the logic. Fixture-driven Chrome checks (`npm run test:browser`) cover 2D/3D controls, keyboard selection, exports, persisted annotations, missing data, mapping failures, pagination, and 375px/844px layouts. Desktop and mobile captures are in `artifacts/analysis-2d.png`, `artifacts/analysis-3d.png`, and `artifacts/analysis-mobile.png`. No paid inference request was used for this verification.

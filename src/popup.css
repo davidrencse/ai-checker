@@ -1,0 +1,121 @@
+/* Desktop popup. One sheet of paper keeps its place while the text is pasted, read and marked. */
+.compact body { overflow:hidden; }
+.popup { height:100vh; max-width:none; margin:0; padding:14px 28px 22px; display:flex; flex-direction:column; overflow:hidden; }
+.popup>* { flex-shrink:0; }
+.popup>header { display:flex; align-items:center; gap:4px; margin:0 -10px 14px 0; }
+.popup-brand { font-size:21px; letter-spacing:-.04em; margin-right:auto; }
+.popup>header button { font-size:13px; color:var(--muted); padding:0 10px; border-radius:5px; min-height:36px; }
+.popup>header button:hover { color:var(--ink); background:var(--wash); }
+.popup kbd { font:inherit; font-size:12px; border:1px solid #505050; border-bottom-width:2px; border-radius:4px; padding:1px 6px; margin-left:4px; }
+/* The header and the buttons never move. Between them the sheet gives way first; only then does the middle scroll. */
+.popup section { flex:1 1 0; min-height:0; display:flex; flex-direction:column; }
+.popup-body { flex:1 1 0; min-height:0; display:flex; flex-direction:column; overflow:hidden auto; margin:0 -8px; padding:0 8px; }
+.popup-body>* { flex-shrink:0; }
+.popup h1 { font-size:31px; line-height:1.15; letter-spacing:-.035em; margin:0 0 6px; text-wrap:balance; overflow-wrap:anywhere; outline:none; }
+.popup-lead { font-size:15px; line-height:1.5; color:#bdbdbd; margin:0 0 16px; text-wrap:pretty; }
+.popup-opening,.popup-caption { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.popup-small,.popup-caption { font-size:13px; line-height:1.5; color:var(--muted); margin:0; }
+.popup .button { min-height:46px; font-size:14px; text-decoration:none; }
+.popup footer { flex-shrink:0; margin-top:18px; }
+.popup footer>div { display:flex; gap:10px; align-items:center; }
+.popup footer .primary { flex:1; }
+.popup footer div .popup-small { margin-left:6px; }
+.popup footer>.popup-small { margin-top:10px; }
+.popup .is-done { color:var(--ink); }
+
+.popup-notice { display:flex; gap:12px; align-items:center; background:#1c1c1c; box-shadow:inset 0 0 0 1px #454545; border-radius:8px; padding:12px 12px 12px 14px; margin:0 0 16px; }
+.popup-notice svg { color:var(--accent); }
+.popup-notice p { flex:1; font-size:14px; line-height:1.45; color:var(--ink); margin:0; }
+.popup-notice strong { font-weight:600; }
+.popup .popup-notice .button { min-height:38px; padding:0 13px; }
+.popup-body .popup-notice { margin-top:8px; }
+
+.popup .sheet { position:relative; flex:1 1 0; min-height:96px; display:flex; flex-direction:column; padding:20px 22px; border-radius:10px; background:var(--paper); box-shadow:inset 0 0 0 1px var(--line); }
+.popup .paste-box { min-height:150px; box-shadow:inset 0 0 0 1px #6e6e6e; transition:box-shadow .16s ease; }
+.popup .paste-box:focus-within { box-shadow:inset 0 0 0 2px var(--accent); }
+/* Inset, so its scrollbar and scrolled text stay clear of the focus ring. */
+.paste-box textarea { position:absolute; inset:8px 6px 8px 2px; width:calc(100% - 8px); height:calc(100% - 16px); resize:none; border:0; outline:none!important; background:none; padding:10px 16px 10px 20px; font-size:15px; line-height:1.7; color:#d8d8d8; }
+.paste-hint { flex:1; min-height:0; display:flex; flex-direction:column; pointer-events:none; }
+.paste-hint .draft-trace { flex:0 1 48%; }
+.paste-hint span { flex:1; display:flex; gap:8px; align-items:center; justify-content:center; }
+.popup .paste-hint kbd { font-size:22px; font-weight:500; color:var(--ink); background:#262626; border-radius:8px; border-bottom-width:4px; padding:9px 17px; margin:0; }
+
+.popup-depth { border:0; padding:3px; margin:14px 0 0; display:grid; grid-template-columns:1fr 1fr; background:#1a1a1a; border-radius:8px; box-shadow:inset 0 0 0 1px #343434; }
+.popup-depth legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.popup-depth label { position:relative; cursor:pointer; }
+.popup-depth input { position:absolute; inset:0; opacity:0; margin:0; cursor:pointer; }
+.popup-depth span { display:block; text-align:center; font-size:14px; line-height:36px; border-radius:6px; color:#b0b0b0; }
+.popup-depth label:hover span { color:var(--ink); }
+.popup-depth input:checked+span { background:#1c2032; box-shadow:inset 0 0 0 1px var(--accent-deep); color:var(--ink); font-weight:500; }
+.popup-depth input:focus-visible+span { outline:2px solid var(--accent); outline-offset:1px; }
+/* Both explanations take two lines, so switching does not move the page. */
+.popup .popup-cost { margin-top:10px; min-height:3em; }
+
+/* The more AI in a sentence, the heavier its stroke; color repeats what thickness already says. */
+.draft-trace { flex:1 1 0; min-height:0; overflow:hidden; }
+.draft-trace>div { display:flex; gap:4px; height:var(--pitch); }
+.draft-trace i,.draft-trace b { position:relative; flex:1 1 0; min-width:3px; }
+.draft-trace i { --size:var(--plain); --tone:#c9c9c9; }
+.draft-trace i:before { content:''; position:absolute; left:0; right:0; top:50%; height:var(--size); margin-top:calc(var(--size)/-2); background:var(--tone); }
+.draft-trace .first:before { border-top-left-radius:99px; border-bottom-left-radius:99px; }
+.draft-trace .last:before { border-top-right-radius:99px; border-bottom-right-radius:99px; }
+.draft-trace .outline { --tone:#2b2b2b; }
+.draft-trace .ai { --size:var(--heavy); --tone:var(--accent); }
+.draft-trace .assisted { --size:var(--middle); --tone:var(--accent-deep); }
+.draft-trace .human { --size:var(--fine); --tone:#858585; }
+/* Striped where readings disagree, in the tone of the first reading. */
+.draft-trace .human.mixed { --size:var(--middle); }
+.draft-trace .mixed:before,.popup-mark.mixed { background:repeating-linear-gradient(115deg,var(--tone,var(--accent)) 0 3px,#262a3d 3px 6px); }
+.draft-trace:not(.is-reading) .unread,.draft-trace .unknown { --size:var(--fine); }
+.draft-trace:not(.is-reading) .unread:before,.draft-trace .unknown:before,.popup-mark.unread { background:repeating-linear-gradient(90deg,#858585 0 4px,transparent 4px 8px); }
+/* When the result arrives, the marks are drawn through the text in reading order. */
+.draft-trace .ai:before,.draft-trace .assisted:before,.draft-trace .human:before { animation:mark .5s cubic-bezier(.2,.7,.2,1) calc(var(--at)*.7s) backwards; }
+@keyframes mark { from { height:var(--plain); margin-top:calc(var(--plain)/-2); background:#5e5e5e; } }
+/* While Pangram reads, a light moves through the draft. It shows activity, not progress. */
+.is-reading i { opacity:.4; animation:read 3s linear calc(var(--at)*2.5s - 3s) infinite; }
+@keyframes read { 0%,30%,100% { opacity:.4; } 6% { opacity:1; } }
+.draft-trace .again { animation:again 1.8s ease-in-out calc(var(--at)*1.2s - 1.8s) infinite; }
+@keyframes again { 50% { opacity:.4; } }
+.is-pointing i { opacity:.3; animation:none; transition:opacity .12s ease; }
+.is-pointing i.on { opacity:1; }
+.can-open i { cursor:pointer; }
+
+.popup .popup-caption { margin-top:8px; }
+.popup-key { list-style:none; margin:14px 0 0; padding:0; display:grid; gap:5px; font-size:15px; line-height:1.4; color:#cfcfcf; }
+.popup-key li { display:flex; align-items:center; gap:12px; }
+.popup-key strong { display:inline-block; min-width:3.6em; color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
+.popup-mark { width:26px; height:11px; border-radius:99px; flex-shrink:0; }
+.popup-mark.ai { background:var(--accent); }
+.popup-mark.assisted { background:var(--accent-deep); height:7px; }
+.popup-mark.human { background:#858585; height:3px; }
+.popup-mark.unread { height:3px; border-radius:0; }
+.popup-sure { display:flex; gap:12px; font-size:14px; line-height:1.45; color:#bdbdbd; margin:12px 0 0; }
+.popup-sure>span:first-child { width:26px; height:20px; display:flex; align-items:center; justify-content:center; flex-shrink:0; overflow:hidden; color:var(--ink); }
+.popup-sure strong { font-weight:600; color:var(--ink); }
+/* A notice needs room, and the caption is the one thing the reader can do without. */
+.has-notice .popup-caption { display:none; }
+
+/* The smallest window: less air, same order. */
+@media (max-width:420px) {
+  .popup { padding-left:20px; padding-right:20px; } .popup .button { padding:0 12px; }
+  .popup .sheet { padding-left:16px; padding-right:16px; } .paste-box textarea { padding-left:14px; padding-right:10px; }
+}
+@media (max-height:560px) {
+  .popup { padding-top:8px; padding-bottom:14px; } .popup>header { margin-bottom:6px; } .popup h1 { font-size:26px; margin-bottom:3px; }
+  .popup-lead { font-size:14px; line-height:1.4; margin-bottom:10px; } .popup .sheet { padding-top:14px; padding-bottom:14px; min-height:76px; } .popup .paste-box { min-height:88px; }
+  .popup .paste-hint kbd { font-size:18px; padding:6px 13px; } .popup-depth { margin-top:10px; } .popup .popup-cost { margin-top:8px; }
+  .popup-notice { padding:9px 10px 9px 12px; margin-bottom:10px; } .popup .button { min-height:42px; } .popup footer { margin-top:12px; } .popup footer>.popup-small { margin-top:7px; }
+  .popup-key { margin-top:10px; font-size:14px; gap:2px; } .popup-sure { margin-top:8px; font-size:13.5px; } .popup .popup-caption,.has-notice .popup-hint { display:none; }
+}
+
+.popup .key-form { margin:16px 0 0; padding:16px; border-radius:10px; background:#1a1d2a; box-shadow:inset 0 0 0 1px var(--accent-deep); flex-shrink:0; }
+.key-form label { display:block; font-size:15px; font-weight:500; margin-bottom:10px; }
+.key-form>div { display:flex; gap:8px; }
+.key-form input { flex:1; min-width:0; height:44px; padding:0 12px; border:1px solid #6e6e6e; border-radius:5px; background:var(--paper); color:var(--ink); font-size:15px; }
+.key-form .button { min-height:44px; }
+.popup .key-form p { margin:12px 0 0; font-size:14px; line-height:1.5; color:var(--muted); }
+.popup .key-form p[role=alert] { color:var(--ink); }
+.key-form a { display:inline-block; margin-top:6px; font-size:14px; color:var(--accent); }
+.key-form+.sheet { margin-top:16px; }
+.popup h2 { font-size:16px; margin:28px 0 10px; }
+.popup-steps { margin:0; padding-left:20px; font-size:15px; line-height:1.9; color:#bdbdbd; }
