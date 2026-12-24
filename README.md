@@ -47,7 +47,7 @@ On Windows you can double-click `run.bat` instead. An Anthropic key is optional 
 | Windows | `npm run app:build` | Installer in `release/` |
 | macOS | `npm run app:build` | Disk image in `release/` (unsigned) |
 
-Build on the system you are building for. After an update on Linux, just open it again: the new version takes over from the old one. Start it with `--background` to begin hidden, for example from your login items. It serves its own page on `127.0.0.1:47831`, so that port must be free.
+Build on the system you are building for. After an update on Linux, just open it again: the new version takes over from the old one. With systemd, the launcher entry also keeps Trace under 1.5 GB of memory (it normally uses 200 to 350 MB), so a fault in it cannot slow down or take down the desktop. Start it with `--background` to begin hidden, for example from your login items. It serves its own page on `127.0.0.1:47831`, so that port must be free.
 
 On Wayland, watching the clipboard needs `wl-clipboard` and a compositor that supports the data-control protocol, such as Hyprland, Sway or KDE.
 
