@@ -32,12 +32,12 @@ export function looksLikeWriting(text) {
 
 // Wayland hides the clipboard from background apps, but compositors with the data-control protocol
 // (Hyprland, Sway, KDE and others) let wl-paste watch it. Each copy arrives as one base64 line.
-function watchWayland({ onText, onUnavailable }) {
+function watchWayland({ onText, onEnd }) {
   const script = `[ "$CLIPBOARD_STATE" = sensitive ] && exit 0; { head -c ${MAX_BYTES} | base64 | tr -d '\\n' && echo; } || kill "$PPID"`;
   const child = spawn('wl-paste', ['--type', 'text', '--watch', 'sh', '-c', script], { stdio: ['ignore', 'pipe', 'ignore'] });
   let buffer = '', stopped = false;
   const startedAt = Date.now();
-  const lost = () => { if (!stopped) { stopped = true; onUnavailable(); } };
+  const end = error => { if (!stopped) { stopped = true; onEnd(error); } };
   child.stdout.setEncoding('latin1');
   child.stdout.on('data', chunk => {
     buffer += chunk;
@@ -47,8 +47,8 @@ function watchWayland({ onText, onUnavailable }) {
       if (!stopped && line && Date.now() - startedAt > 400) onText(Buffer.from(line, 'base64').toString('utf8'));
     }
   });
-  child.on('error', lost);
-  child.on('exit', lost);
+  child.on('error', end);
+  child.on('exit', () => end(null));
   return () => { stopped = true; child.kill(); };
 }
 
@@ -85,8 +85,20 @@ export function copyText(text, { clipboard, wayland = onWayland() }) {
 }
 const onWayland = () => process.platform === 'linux' && !!process.env.WAYLAND_DISPLAY;
 
-export function watchClipboard({ clipboard, onText, wayland = onWayland() }) {
+// onProblem hears why copies cannot be noticed: 'missing' (wl-clipboard is not installed) or 'unsupported' (the desktop does not allow it). null means all is well.
+export function watchClipboard({ clipboard, onText, onProblem = () => {}, wayland = onWayland() }) {
   if (!wayland) return watchByPolling({ clipboard, onText });
-  let stopped = false, stop = watchWayland({ onText, onUnavailable: () => { if (!stopped) stop = watchByPolling({ clipboard, onText }); } });
-  return () => { stopped = true; stop(); };
+  let stop, timer;
+  const start = () => {
+    const startedAt = Date.now(); timer = setTimeout(() => onProblem(null), 1500);
+    stop = watchWayland({ onText, onEnd: error => {
+      clearTimeout(timer);
+      // Interrupted after working for a while: start another. Not installed: look again now and then, so installing it is enough.
+      if (error?.code === 'ENOENT') { onProblem('missing'); timer = setTimeout(start, 10_000); }
+      else if (!error && Date.now() - startedAt > 3000) timer = setTimeout(start, 1000);
+      else { onProblem('unsupported'); stop = watchByPolling({ clipboard, onText }); }
+    } });
+  };
+  start();
+  return () => { clearTimeout(timer); stop(); };
 }

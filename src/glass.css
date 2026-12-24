@@ -32,5 +32,6 @@ html.glass :is(.popup-depth input:checked+span,.results-tabs button[aria-pressed
 html.glass ::placeholder { color:#c2c2c2!important; }
 html.glass :is(.setup,.guide,.app-settings,.key-form) a { color:#b3c6ff; }
 html.glass .popup-steps { color:var(--muted); }
-/* The page's own scrollbar sits outside its background, and would be a strip of bare desktop. */
-html.glass::-webkit-scrollbar-track { background:rgb(14 15 19 / var(--solid,.75)); }
+/* The page's own scrollbar sits outside its background, and would be a strip of bare desktop. Chromium styles it from the body. */
+html.glass body::-webkit-scrollbar-track { background:rgb(14 15 19 / var(--solid,.75)); }
+.quit-note { margin:0 0 14px; font-size:15px; line-height:1.6; color:var(--muted); max-width:62ch; }

@@ -135,7 +135,7 @@ function KeyForm({ problem, focus, onKey }) {
   </form>;
 }
 
-export default function Popup({ text, copied, busy, phase, error, status, result, windows, checking, depth, depths, onDepth, editorRef, onType, onPaste, onAnalyze, onStop, onReplace, onCopy, onExpand, onPassage, onKey, onClose, toast, startedAt, flagged }) {
+export default function Popup({ text, copied, busy, phase, error, status, result, windows, checking, depth, depths, onDepth, editorRef, onType, onPaste, onAnalyze, onStop, onReplace, onCopy, onExpand, onPassage, onKey, watchProblem, watch, onWatch, onHide, toast, startedAt, flagged }) {
   const stage = result ? 'result' : busy ? 'reading' : 'paste', head = useRef(null), [pointed, setPointed] = useState(null), words = useMemo(() => countWords(text), [text]);
   const again = useMemo(() => checking?.running && result ? new Set(crossCheckPlan(result.text, windows).checked) : null, [checking?.running, result, windows]);
   // The box that had the cursor is gone, so put it on the headline: it is read aloud, and Tab goes on to the buttons.
@@ -156,7 +156,7 @@ export default function Popup({ text, copied, busy, phase, error, status, result
   const quoted = pointed !== null && windows.find(w => w.index === pointed);
   const unread = result && windows.length > 0 && (analysisCoverage(result.text, windows) < .995 || windows.some(w => w.kind === 'unknown'));
   return <main className={`popup ${blocked ? 'has-notice' : ''}`}>
-    <header><strong className="popup-brand">trace</strong><button onClick={onExpand}>Full window</button><button onClick={onClose}>Close <kbd>Esc</kbd></button></header>
+    <header><strong className="popup-brand">trace</strong>{watch !== undefined && <button className="popup-switch" role="switch" aria-checked={watch} aria-label="Popups when I copy writing" title={watch ? 'Trace pops up when you copy writing' : 'Trace stays hidden when you copy'} onClick={() => onWatch(!watch)}>Popups<i aria-hidden="true" /></button>}<button onClick={onExpand}>Full window</button><button onClick={onHide}>Hide <kbd>Esc</kbd></button></header>
     {blocked && <Notice action={unfinished && <button className="button" onClick={onReplace}>Replace draft</button>}>{unfinished ? <><strong>{blocked === 'draft' ? 'You have an unfinished draft here.' : 'Your last text is still here.'}</strong> Replace it to check the {count(copied.words, 'word')} you just copied.</> : busy ? 'Still checking the last text. Paste the new one when this finishes.' : 'Ready. Paste your new text now.'}</Notice>}
     {stage === 'result' ? <section key="result">
       <div className="popup-body">
@@ -183,7 +183,8 @@ export default function Popup({ text, copied, busy, phase, error, status, result
         <p className="popup-lead">Trace checks writing through your own Pangram account. Add your key and it is ready.</p>
         <KeyForm problem={problem} onKey={onKey} focus />
         <h2>Then, any time</h2>
-        <ol className="popup-steps"><li>Copy 40 or more words in any app.</li><li>This window appears by itself.</li><li>Press {key} V, and the check starts.</li></ol>
+        <ol className="popup-steps"><li>Copy 40 or more words in any app.</li><li>{watch === false ? 'Open Trace.' : 'This window appears by itself.'}</li><li>Press {key} V, and the check starts.</li></ol>
+        {watchProblem && <Notice>{watchProblem}</Notice>}
       </div>
     </section> : <section key="paste">
       <div className="popup-body">
@@ -191,6 +192,7 @@ export default function Popup({ text, copied, busy, phase, error, status, result
         {needsKey ? <KeyForm problem={problem} onKey={onKey} />
           : problem ? <Notice role="alert" action={/credits/i.test(problem) && <a className="button" href="https://www.pangram.com/pricing" target="_blank" rel="noreferrer">Get credits</a>}>{problem}</Notice>
           : <p className="popup-lead">{waiting ? (away ? 'Click here, then paste. The check starts by itself.' : 'Paste here and the check starts by itself.') : text ? `${count(words, 'word')}, not checked yet.` : 'Paste 40 or more words and the check starts by itself.'}</p>}
+        {watchProblem && !waiting && !problem && !blocked && <Notice>{watchProblem}</Notice>}
         <div className="sheet paste-box">
           <textarea ref={editorRef} aria-label="Text to analyze" value={text} onPaste={onPaste} onChange={e => onType(e.target.value)} spellCheck={false} />
           {!text && <div className="paste-hint" aria-hidden="true"><Outline words={waiting ? copied.words : 0} />{!needsKey && <span><kbd>{key}</kbd><kbd>V</kbd></span>}</div>}

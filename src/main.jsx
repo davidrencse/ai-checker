@@ -9,7 +9,7 @@ import './style.css';
 import { wordCount, segments, passageNotes, assistanceScore, documentScore, needsReview, feedbackBlock, validFraction, crossCheckPlan, collectReadings, enrichPassages } from './analysis';
 import { historyStore } from './history';
 import AnalysisWorkspace, { Elapsed, isInconclusive, passageLabel, passageMark } from './AnalysisWorkspace';
-import Settings from './Settings';
+import Settings, { WATCH_PROBLEMS } from './Settings';
 import Popup from './Popup';
 import './glass.css';
 
@@ -166,7 +166,7 @@ function App() {
   useEffect(() => {
     if (!desktop) return;
     const copying = () => desktop.copying(); document.addEventListener('copy', copying); document.addEventListener('cut', copying);
-    const stop = [() => { document.removeEventListener('copy', copying); document.removeEventListener('cut', copying); }, desktop.onCopied(message => onCopiedRef.current(message)), desktop.onMode(setMode)];
+    const stop = [() => { document.removeEventListener('copy', copying); document.removeEventListener('cut', copying); }, desktop.onCopied(message => onCopiedRef.current(message)), desktop.onMode(setMode), desktop.onSettings(setSettings)];
     desktop.settings().then(setSettings);
     desktop.ready().then(({ mode, message }) => { setMode(mode); if (message) onCopiedRef.current(message); });
     return () => stop.forEach(off => off());
@@ -177,6 +177,14 @@ function App() {
     const escape = e => { if (e.key === 'Escape') desktop.hide(); };
     window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape);
   }, [mode]);
+  // Closing Trace quits it, unless that would lose something: a check that is running, or text and sources that are not in the history.
+  const unsaved = busy || sourceBusy || !!sourceResult || (!result && !!text.trim()) || Object.values(jobs).some(job => job?.running);
+  useEffect(() => {
+    if (!desktop) return;
+    let current = true;
+    if (unsaved) desktop.unsaved(true); else saveQueue.current.catch(() => {}).then(() => { if (current) desktop.unsaved(false); });
+    return () => { current = false; };
+  }, [unsaved]);
   function editText(value) { generation.current++; setActiveId(null); setText(value); setResult(null); setSourceResult(null); setSelected(null); setError(''); }
   function replaceDraft() { const { words: count } = copied; reset(); setCopied({ words: count }); requestAnimationFrame(() => editorRef.current?.focus()); }
   // In the popup a paste counts wherever the cursor is, even while the last result is showing.
@@ -287,7 +295,7 @@ function App() {
   }
 
   const needsKey = status?.connected === false && settings?.keys.pangram === false, ready = copied && !copied.blocked;
-  if (mode === 'popup') return <Popup {...{ text, words, copied, busy, phase, error, status, result, windows, depth, editorRef, toast, startedAt: startedRef.current, flagged: flagged.length }} checking={jobs[`check:${activeId}`]} depths={DEPTHS} onDepth={chooseDepth} onType={editText} onPaste={pasteToCheck} onAnalyze={() => analyze()} onStop={cancel} onReplace={replaceDraft} onCopy={copyFeedback} onExpand={() => desktop.expand()} onPassage={index => { setSelected(index); setResultView('analysis'); desktop.expand(); }} onKey={saveKey} onClose={() => desktop.hide()} />;
+  if (mode === 'popup') return <Popup {...{ text, words, copied, busy, phase, error, status, result, windows, depth, editorRef, toast, startedAt: startedRef.current, flagged: flagged.length }} checking={jobs[`check:${activeId}`]} depths={DEPTHS} onDepth={chooseDepth} onType={editText} onPaste={pasteToCheck} onAnalyze={() => analyze()} onStop={cancel} onReplace={replaceDraft} onCopy={copyFeedback} onExpand={() => desktop.expand()} onPassage={index => { setSelected(index); setResultView('analysis'); desktop.expand(); }} onKey={saveKey} watchProblem={WATCH_PROBLEMS[settings?.watchProblem]} watch={settings?.watch} onWatch={watch => saveSettings({ watch })} onHide={() => desktop.hide()} />;
   return <>
     <header className="app-header"><a href="/" className="brand" aria-label="Trace home">trace</a>
       <nav aria-label="Main navigation">{[['checker', 'Document'], ['history', 'Saved history'], ['guide', 'How it works'], ...(desktop ? [['settings', 'Settings']] : [])].map(([id, label]) => <button key={id} className={`nav-button ${view === id ? 'active' : ''}`} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}>{label}</button>)}</nav>
@@ -334,7 +342,7 @@ function App() {
         <div className="history-list">{!history.length ? <div className="history-empty"><h2>No analyses yet</h2><p>Completed documents will appear here.</p><button className="button" onClick={() => setView('checker')}>Open document</button></div> : visibleHistory.map(h => <div className="history-entry" key={h.id}><button className="history-row" onClick={() => { if (busy) cancel(); generation.current++; pastedRef.current = null; setActiveId(h.id);setAnnotations(h.result.traceReview||{});setSaveStatus('');setResultView('analysis');setSourceResult(null); setText(h.result.text); setTitle(h.title); setResult(h.result); setSelected(segments(h.result.text,h.result.windows)[0]?.index??null); setEdit(false); setView('checker'); setError(''); }}><FileText size={18} /><div><strong>{h.title}</strong><small>{when(h.result.traceAnalyzedAt)} · {wordCount(h.result.text).toLocaleString()} words</small></div><span className="history-result">{h.result.prediction_short}<span className="composition-bar" aria-hidden="true">{categories.filter(([, field]) => validFraction(h.result[field])).map(([id, field]) => <i key={id} className={'bar-' + id} style={{ width: h.result[field] * 100 + '%' }} />)}</span></span><ChevronRight size={16} /></button><button className="delete-history" aria-label={`Delete saved analysis ${h.title}`} onClick={() => removeHistory(h.id)}><X size={16} /></button></div>)}{history.length>0&&!visibleHistory.length&&<div className="history-empty"><p>No documents match your search.</p><button className="button" onClick={()=>setHistoryQuery('')}>Clear search</button></div>}</div><p className="note">{desktop ? 'Your history stays in Trace on this computer until you delete it.' : 'Saved only on this browser and address. Clearing site data removes history. Storage capacity depends on your browser.'}</p>
       </> : view === 'settings' ? <Settings settings={settings} onSave={saveSettings} /> : <>
         <div className="page-heading"><div><h1>How it works</h1><p>What the labels and settings mean.</p></div></div><article className="sections guide">
-          {desktop && <section><h2>Copy, then paste</h2><div><p>Copy 40 or more words of prose in any app and Trace appears with an empty box. Paste, and the check starts by itself with your last Thorough or Quick choice. Checks use Pangram credits.</p><p>Trace looks at copied text only to decide whether to appear. Nothing is saved or sent until you paste. Code, short snippets and anything your password manager marks as private are ignored. Press Esc to dismiss the popup, or turn it off in Settings or the tray menu.</p></div></section>}
+          {desktop && <section><h2>Copy, then paste</h2><div><p>Copy 40 or more words of prose in any app and Trace appears with an empty box. Paste, and the check starts by itself with your last Thorough or Quick choice. Checks use Pangram credits.</p><p>Trace looks at copied text only to decide whether to appear. Nothing is saved or sent until you paste. Code, short snippets and anything your password manager marks as private are ignored. </p><p>This only happens while Trace is open. Esc hides the popup until your next copy. Closing the window turns Trace off, and the Popups switch stops it from appearing while you keep it open.</p></div></section>}
           <section><h2>Labels</h2><div><p>Pangram returns a summary of the whole text and a label for each passage. A passage can hold several sentences. Text that could not be matched is shown without a label.</p>{labelHelp}</div></section>
           <section><h2>Thorough checks</h2><div><p>A detector can change its mind when a passage is read in different surroundings. A thorough check sends each passage that is not clearly human back to Pangram on its own, and in two halves when it has at least 100 words. Trace shows every reading and uses the median score. When the readings disagree, the passage is marked inconclusive.</p><p>Passages under 40 words are too short to read again, and each extra reading uses credits. Agreement means the result is repeatable, not that it is right.</p></div></section>
           <section><h2>Scores and flags</h2><div><p>Each scored passage has an AI-assistance score from 0 to 1. Passages at or above the level you choose are flagged for review. Changing the level changes only the flags. It does not change Pangram’s labels or start a new check. Passages without a score keep their label but cannot be flagged.</p></div></section>

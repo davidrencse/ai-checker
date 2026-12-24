@@ -3,6 +3,10 @@ import { Check, X } from 'lucide-react';
 
 const KEYS = [['pangram', 'Pangram API key', 'Needed to check text. It connects Trace to your own Pangram account, which pays for each check.', 'https://www.pangram.com/', 'Get one from Pangram'], ['anthropic', 'Anthropic API key', 'Optional. Lets Claude write edit notes when you ask for them.', 'https://platform.claude.com/', 'Get one from Anthropic']];
 
+export const WATCH_PROBLEMS = {
+  missing: 'Trace cannot notice what you copy yet. Install the wl-clipboard package, and it starts by itself a few seconds later.',
+  unsupported: 'This desktop does not let apps notice what you copy. Open Trace and paste your text instead.',
+};
 // Electron puts the channel name in front of an error; show only the part written for people.
 export const plainError = e => e.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
 
@@ -26,7 +30,8 @@ export default function Settings({ settings, onSave }) {
     <div className="page-heading"><div><h1>Settings</h1><p>Saved on this computer.</p></div></div>
     {settings && <div className="sections app-settings">
       <section><h2>Popup</h2><div>
-        <label className="watch-setting"><input type="checkbox" checked={settings.watch} disabled={saving} onChange={e => save({ watch: e.target.checked }, e.target.checked ? 'Trace will pop up when you copy writing.' : 'Trace will stay hidden when you copy.', 'popup')} /><span><strong>Pop up when I copy writing</strong>Appears when you copy 40 or more words of prose in any app. Copied text stays on this computer until you paste it into Trace.</span></label>
+        <label className="watch-setting"><input type="checkbox" checked={settings.watch} disabled={saving} onChange={e => save({ watch: e.target.checked }, e.target.checked ? 'Trace will pop up when you copy writing.' : 'Trace will stay hidden when you copy.', 'popup')} /><span><strong>Pop up when I copy writing</strong>Appears when you copy 40 or more words of prose in any app while Trace is open. Copied text stays on this computer until you paste it into Trace.</span></label>
+        {WATCH_PROBLEMS[settings.watchProblem] && <p className="settings-message" role="status"><X size={16} />{WATCH_PROBLEMS[settings.watchProblem]}</p>}
         {note('popup')}
       </div></section>
       <section><h2>Window</h2><div>
@@ -37,6 +42,7 @@ export default function Settings({ settings, onSave }) {
         <button className="button primary" disabled={saving || !Object.values(values).some(v => v.trim())}>{saving ? 'Checking…' : 'Save keys'}</button>
         {note('keys')}
       </form></section>
+      <section><h2>Quit</h2><div><p className="quit-note">Closing the window turns Trace off, and nothing pops up until you open it again. Esc in the small window only hides it, ready for your next copy.</p><button className="button" onClick={() => window.trace.quit()}>Quit Trace</button></div></section>
     </div>}
   </>;
 }

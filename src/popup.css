@@ -6,6 +6,11 @@
 .popup-brand { font-size:21px; letter-spacing:-.04em; margin-right:auto; }
 .popup>header button { font-size:13px; color:var(--muted); padding:0 10px; border-radius:5px; min-height:36px; }
 .popup>header button:hover { color:var(--ink); background:var(--wash); }
+.popup-switch { display:flex; align-items:center; gap:8px; }
+.popup-switch i { position:relative; width:28px; height:16px; border-radius:99px; box-shadow:inset 0 0 0 1.5px #8a8a8a; transition:background .16s ease; }
+.popup-switch i:before { content:''; position:absolute; top:4px; left:4px; width:8px; height:8px; border-radius:50%; background:#b0b0b0; transition:transform .16s ease; }
+.popup-switch[aria-checked=true] i { background:var(--accent); box-shadow:none; }
+.popup-switch[aria-checked=true] i:before { background:var(--accent-ink); transform:translateX(12px) scale(1.25); }
 .popup kbd { font:inherit; font-size:12px; border:1px solid #505050; border-bottom-width:2px; border-radius:4px; padding:1px 6px; margin-left:4px; }
 /* The header and the buttons never move. Between them the sheet gives way first; only then does the middle scroll. */
 .popup section { flex:1 1 0; min-height:0; display:flex; flex-direction:column; }

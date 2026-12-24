@@ -47,7 +47,7 @@ On Windows you can double-click `run.bat` instead. An Anthropic key is optional 
 | Windows | `npm run app:build` | Installer in `release/` |
 | macOS | `npm run app:build` | Disk image in `release/` (unsigned) |
 
-Build on the system you are building for. Trace keeps running in the tray after you close its window. After an update on Linux, just open it again: the new version takes over from the old one. Start it with `--background` to begin hidden, for example from your login items. It serves its own page on `127.0.0.1:47831`, so that port must be free.
+Build on the system you are building for. After an update on Linux, just open it again: the new version takes over from the old one. Start it with `--background` to begin hidden, for example from your login items. It serves its own page on `127.0.0.1:47831`, so that port must be free.
 
 On Wayland, watching the clipboard needs `wl-clipboard` and a compositor that supports the data-control protocol, such as Hyprland, Sway or KDE.
 
@@ -57,7 +57,8 @@ On Wayland, watching the clipboard needs `wl-clipboard` and a compositor that su
 - Copied text is only looked at on your computer to decide whether to appear. Nothing is saved or sent until you paste.
 - Pasting starts a paid check with your last **Thorough** or **Quick** choice. Pasting fewer than 40 words only fills the box, so you choose whether to check it. Pasting over a result starts a new check, unless it is the text you just checked.
 - Trace is see-through and floats over your other windows, so it never takes a share of the screen, even in a tiling window manager. It opens small; **Full window** has everything else. Set how see-through it is in **Settings**. Blur behind the window comes from your desktop on Linux.
-- Press Esc to dismiss the popup. Turn it off in **Settings** or the tray menu.
+- Trace only watches for copies while it is open. Press Esc to hide the popup until your next copy. Close the window to turn Trace off; nothing pops up until you open it again. If a check is still running, Trace finishes and saves it first.
+- To keep Trace open without popups, use the **Popups** switch at the top of the small window, **Settings**, or the tray menu. It remembers your choice.
 - An unfinished draft in Trace is never replaced without asking.
 
 ## Use

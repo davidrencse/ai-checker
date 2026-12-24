@@ -1,4 +1,5 @@
 import { app, BrowserWindow, Menu, Tray, clipboard, dialog, ipcMain, nativeImage, screen, session, shell } from 'electron';
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readlinkSync, rmdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -13,7 +14,10 @@ const file = name => fileURLToPath(new URL(name, import.meta.url));
 const SIZES = { popup: [460, 620], full: [1180, 860] };
 // Frosted glass, in whatever way each system provides it. On Linux the desktop decides whether to blur what is behind.
 const GLASS = process.platform === 'win32' ? { backgroundMaterial: 'acrylic' } : process.platform === 'darwin' ? { vibrancy: 'under-window', visualEffectState: 'active' } : { transparent: true };
-let window, tray, settings, stopWatching = null, mode = 'full', quitting = false, pageReady = false, waiting = null, ownCopyAt = 0, crashedAt = 0, checkingFocus, unlocking;
+let window, tray, settings, stopWatching = null, mode = 'full', quitting = false, pageReady = false, waiting = null, ownCopyAt = 0, crashedAt = 0, checkingFocus, unlocking, watchProblem = null, unsaved = false, closed = false;
+// Where nothing blurs what is behind the window, a clear one puts two texts on top of each other, so it starts out more solid.
+const BLURS = process.platform !== 'linux' || !!process.env.HYPRLAND_INSTANCE_SIGNATURE;
+const describe = () => ({ ...settings.describe(), watchProblem: settings.data.watch ? watchProblem : null });
 
 function setMode(next) {
   mode = next;
@@ -41,7 +45,7 @@ function present(tries = 3) {
 }
 function show(next) { if (mode !== next || !window.isVisible()) { if (window.isVisible()) window.hide(); setMode(next); } present(); }
 // Trace opens small. The full window is one click away.
-function open() { if (window.isVisible()) present(); else show('popup'); }
+function open() { if (closed) { closed = false; updateWatching(); } if (window.isVisible()) present(); else show('popup'); }
 function copied(text) {
   // Copying inside Trace, such as "Copy edit prompt", is not a request to check it. A window whose page crashed while hidden can still claim focus.
   if (window.isDestroyed() || (window.isVisible() && window.isFocused()) || Date.now() - ownCopyAt < 1500 || !looksLikeWriting(text)) return;
@@ -50,12 +54,14 @@ function copied(text) {
   const message = { words: countWords(text) };
   if (pageReady) window.webContents.send('copied', message); else waiting = message;
 }
+// Trace notices copies only while it is open. Once its window is closed, nothing pops up until it is opened again.
 function updateWatching() {
-  if (settings.data.watch && !stopWatching) stopWatching = watchClipboard({ clipboard, onText: copied });
-  if (!settings.data.watch && stopWatching) { stopWatching(); stopWatching = null; }
+  const on = settings.data.watch && !closed;
+  if (on && !stopWatching) stopWatching = watchClipboard({ clipboard, onText: copied, onProblem: problem => { if (problem !== watchProblem) { watchProblem = problem; window?.webContents.send('settings', describe()); } } });
+  if (!on && stopWatching) { stopWatching(); stopWatching = null; }
   tray?.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Trace', click: open },
-    { label: 'Pop up when I copy writing', type: 'checkbox', checked: settings.data.watch, click: item => { settings.save({ watch: item.checked }); updateWatching(); } },
+    { label: 'Pop up when I copy writing', type: 'checkbox', checked: on, click: item => { closed = false; settings.save({ watch: item.checked }); updateWatching(); window.webContents.send('settings', describe()); } },
     { type: 'separator' },
     { label: 'Quit Trace', click: () => app.quit() },
   ]));
@@ -64,7 +70,10 @@ function createWindow() {
   window = new BrowserWindow({ show: false, width: SIZES.full[0], height: SIZES.full[1], minWidth: 380, minHeight: 480, title: 'Trace', icon: file('icon.png'), backgroundColor: '#00000000', ...GLASS, webPreferences: { preload: file('preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
   window.on('close', event => {
     if (quitting) return;
-    event.preventDefault();
+    // Closing turns Trace off. A paid check still running or an unfinished draft would be lost, so then it only
+    // disappears: nothing pops up any more, and it quits by itself once there is nothing left to lose.
+    if (!unsaved) { quitting = true; return; }
+    event.preventDefault(); closed = true; updateWatching(); clearTimeout(checkingFocus);
     // Only a window that is showing can leave full screen; left alone, the next popup would fill the screen too.
     if (window.isFullScreen()) window.setFullScreen(false);
     if (window.isMaximized()) window.unmaximize();
@@ -89,7 +98,7 @@ function handle(channel, action) {
   });
 }
 async function start() {
-  settings = new SettingsStore(app.getPath('userData'));
+  settings = new SettingsStore(app.getPath('userData'), process.env, BLURS ? .75 : .9);
   if (!app.isPackaged) loadEnv(file('../.env'));
   const token = randomBytes(24).toString('hex');
   try { await startServer({ port: PORT, production: true, token }); }
@@ -106,8 +115,10 @@ async function start() {
   handle('expand', () => show('full'));
   handle('shrink', () => show('popup'));
   handle('hide', () => { clearTimeout(checkingFocus); window.hide(); });
-  handle('settings', () => settings.describe());
-  handle('save', change => { const saved = settings.save(change); updateWatching(); return saved; });
+  handle('settings', describe);
+  handle('quit', () => app.quit());
+  handle('unsaved', value => { unsaved = value === true; if (closed && !unsaved) app.quit(); });
+  handle('save', change => { settings.save(change); updateWatching(); return describe(); });
   createWindow();
   try { tray = new Tray(nativeImage.createFromPath(file('icon.png')).resize({ width: 22, height: 22 })); tray.setToolTip('Trace'); tray.on('click', open); } catch { /* Opening Trace again shows the window when there is no tray. */ }
   updateWatching();
@@ -125,6 +136,13 @@ function retireReplacedCopy() {
     // Looking for its program fails once it has gone, which ends the wait.
     for (let waited = 0; ; waited += 50) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); program(); if (waited === 4000) process.kill(pid, 'SIGKILL'); if (waited > 6000) return; }
   } catch { /* No other copy is running. */ }
+}
+// Electron goes by XDG_SESSION_TYPE, which says "tty" when Sway or Hyprland is started from a console. It then looks for X11, and
+// quits if there is none. The choice is made before this file runs, so the only way to change it is to start again.
+const wrongDisplay = process.platform === 'linux' && !!process.env.WAYLAND_DISPLAY && app.commandLine.getSwitchValue('ozone-platform') === 'x11' && !process.argv.some(arg => arg.startsWith('--ozone-platform'));
+if (wrongDisplay) {
+  spawn(process.execPath, [...process.argv.slice(1), '--ozone-platform=wayland'], { detached: true, stdio: 'inherit' }).unref();
+  process.exit(0);
 }
 retireReplacedCopy();
 if (!app.requestSingleInstanceLock()) {
